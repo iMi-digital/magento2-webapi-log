@@ -29,6 +29,18 @@ Example: var/log/webapi_rest/integration/admin/token/20181213_082324.log
 
 Remark: Auth requests do not contain body / response to avoid a security breach.
 
+The `Authorization`, `Cookie` and `Set-Cookie` headers are logged masked: the first and last character
+around the SHA256 hash of the value, keeping the auth scheme, e.g. `Bearer e<SHA256:9f86d0…>Q`.
+This is enough to tell whether two requests used the same token without exposing it.
+
+## Tests
+
+Run the unit tests from the Magento root:
+
+```
+vendor/bin/phpunit -c dev/tests/unit/phpunit.xml.dist vendor/vladflonta/magento2-webapi-log/Test/Unit
+```
+
 
 ## License
 

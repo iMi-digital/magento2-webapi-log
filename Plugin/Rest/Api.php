@@ -10,6 +10,8 @@ namespace VladFlonta\WebApiLog\Plugin\Rest;
 
 class Api
 {
+    const MASKED_HEADERS = ['Authorization', 'Cookie', 'Set-Cookie'];
+
     /** @var \VladFlonta\WebApiLog\Logger\Handler */
     protected $apiLogger;
 
@@ -83,20 +85,7 @@ class Api
                 'uid' => uniqid(),
             ];
             $currentRequest = &$this->currentRequest['request'];
-            foreach ($request->getHeaders()->toArray() as $key => $value) {
-                switch($key) {
-                    case "Authorization":
-                        preg_match('/^(?<type>\S+)\s(?<data>\S+)/', $value, $info);
-                        if (count($info) !== 5) {
-                            $currentRequest['headers'][$key] = 'SHA256:'.hash('sha256', $value);
-                        } else {
-                            $currentRequest['headers'][$key] = $info['type'].' SHA256:'.hash('sha256', $info['data']);
-                        }
-                        break;
-                    default:
-                        $currentRequest['headers'][$key] = $value;
-                }
-            }
+            $currentRequest['headers'] = $this->maskHeaders($request->getHeaders()->toArray());
             $currentRequest['body'] = $this->currentRequest['is_auth'] ?
                 'Request body is not available for authorization requests.' :
                 $request->getContent();
@@ -126,9 +115,7 @@ class Api
         }
         try {
             $this->currentRequest['response']['is_exception'] = $subject->isException();
-            foreach ($subject->getHeaders()->toArray() as $key => $value) {
-                $this->currentRequest['response']['headers'][$key] = $value;
-            }
+            $this->currentRequest['response']['headers'] = $this->maskHeaders($subject->getHeaders()->toArray());
             $this->currentRequest['response']['body'] = $this->currentRequest['is_auth'] ?
                 'Response body is not available for authorization requests.' :
                 $subject->getBody();
@@ -149,5 +136,40 @@ class Api
     protected function isAuthorizationRequest($path)
     {
         return preg_match('/integration\/(admin|customer)\/token/', $path) !== 0;
+    }
+
+    /**
+     * @param array<string, string|string[]> $headers
+     * @return array<string, string|string[]>
+     */
+    protected function maskHeaders(array $headers)
+    {
+        foreach ($headers as $key => $value) {
+            if (in_array($key, self::MASKED_HEADERS, true)) {
+                // multiple headers of the same name (e.g. Set-Cookie) come as an array
+                $headers[$key] = is_array($value) ? array_map([$this, 'mask'], $value) : $this->mask($value);
+            }
+        }
+        return $headers;
+    }
+
+    /**
+     * Replaces a secret by its first and last character around its SHA256 hash, keeping an auth scheme like "Bearer"
+     *
+     * @param string $value
+     * @return string
+     */
+    protected function mask($value)
+    {
+        // cookie values have no scheme: "name=value" never matches the letters-only scheme followed by a space
+        $scheme = preg_match('/^[A-Za-z]+ /', $value, $matches) ? $matches[0] : '';
+        $secret = substr($value, strlen($scheme));
+        return sprintf(
+            '%s%s<SHA256:%s>%s',
+            $scheme,
+            substr($secret, 0, 1),
+            hash('sha256', $secret),
+            substr($secret, -1)
+        );
     }
 }
