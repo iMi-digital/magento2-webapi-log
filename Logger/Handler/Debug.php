@@ -10,6 +10,9 @@ namespace VladFlonta\WebApiLog\Logger\Handler;
 
 class Debug extends \Magento\Framework\Logger\Handler\Debug
 {
+    /** Keeps the logged request data from being executed if a log file is ever included as PHP */
+    const PHP_EXIT_GUARD = "<?php exit; ?>\n";
+
     /** @var string */
     private $errorMessage;
 
@@ -82,7 +85,10 @@ class Debug extends \Magento\Framework\Logger\Handler\Debug
         }
 
         $request = $record->context['request'];
-        $data = sprintf("%s %s HTTP %s\n\n", $request['method'], $request['uri'], $request['version']);
+        $stat = fstat($stream);
+        // if the size is unknown, an extra guard in the middle of the file does no harm
+        $data = $stat === false || $stat['size'] === 0 ? self::PHP_EXIT_GUARD : '';
+        $data .= sprintf("%s %s HTTP %s\n\n", $request['method'], $request['uri'], $request['version']);
         foreach ($record->context['request']['headers'] as $key => $value) {
             $data .= sprintf("%s: %s\n", $key, $value);
         }
