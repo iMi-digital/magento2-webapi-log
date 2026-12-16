@@ -33,6 +33,9 @@ The `Authorization`, `Cookie` and `Set-Cookie` headers are logged masked: the fi
 around the SHA256 hash of the value, keeping the auth scheme, e.g. `Bearer e<SHA256:9f86d0…>Q`.
 This is enough to tell whether two requests used the same token without exposing it.
 
+Each log file starts with `<?php exit; ?>`, so the logged request data is not executed if a log file is
+ever included as PHP.
+
 ## Tests
 
 Run the unit tests from the Magento root:
